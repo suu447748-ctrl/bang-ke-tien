@@ -65,17 +65,23 @@
     padding: 12px; background: #f7fafc;
   }
   .calc .disp {
-    background: #fff; border: 1px solid #dfe5ec; border-radius: 10px;
-    min-height: 56px; padding: 8px 12px; text-align: right;
-    font-size: 30px; font-weight: 700; overflow-x: auto; white-space: nowrap;
+    background: #fff; border: 1px solid #dfe5ec; border-radius: 12px;
+    padding: 10px 14px; text-align: right;
+  }
+  .calc .expr {
+    font-size: 31px; font-weight: 700; min-height: 40px;
+    overflow-x: auto; white-space: nowrap;
+  }
+  .calc .prev {
+    font-size: 18px; color: #8b98a5; min-height: 25px;
+    overflow-x: auto; white-space: nowrap;
   }
   .calc .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
   .calc .grid button {
-    border: 1px solid #d5dde6; background: #fff; border-radius: 10px;
-    padding: 13px 0; font-size: 19px; font-weight: 600; cursor: pointer;
+    border: none; background: #edf0f4; border-radius: 999px;
+    padding: 14px 0; font-size: 19px; font-weight: 600; cursor: pointer; color: #1c2733;
   }
-  .calc .grid button.op { background: #e3f0fb; color: #1565c0; }
-  .calc .grid button.eq { background: #1e88e5; color: #fff; border-color: #1e88e5; }
+  .calc .grid button.eq { background: #ff7d1f; color: #fff; }
   .calc .grid button:active { filter: brightness(.94); }
   .toast {
     position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px);
@@ -133,7 +139,10 @@
   </div>
 
   <div class="calc" id="calc" hidden>
-    <div class="disp" id="calcDisp">0</div>
+    <div class="disp">
+      <div class="expr" id="calcExpr">0</div>
+      <div class="prev" id="calcPrev"></div>
+    </div>
     <div class="grid" id="calcGrid"></div>
   </div>
 </div>
@@ -280,58 +289,144 @@ document.getElementById("btnClear").addEventListener("click", function () {
   toast("Đã xóa tất cả");
 });
 
-// ===== May tinh nho =====
-var calc = { cur: "0", acc: null, op: null, fresh: true };
-var calcDisp = document.getElementById("calcDisp");
-function calcShow() { calcDisp.textContent = calc.cur; }
-function calcNum() { return parseFloat(calc.cur) || 0; }
-function calcApply() {
-  if (calc.acc === null || !calc.op) return;
-  var b = calcNum(), a = calc.acc, r = b;
-  if (calc.op === "+") r = a + b;
-  else if (calc.op === "−") r = a - b;
-  else if (calc.op === "×") r = a * b;
-  else if (calc.op === "÷") r = b === 0 ? NaN : a / b;
-  calc.cur = isNaN(r) ? "Lỗi" : String(Math.round(r * 1e10) / 1e10);
-  calc.acc = null; calc.op = null; calc.fresh = true;
+// ===== May tinh nho — giao dien giong may tinh dien thoai =====
+// Hien ca day phep tinh (16.400+40.000) va ket qua xem truoc o dong duoi.
+// calcT la cac token xen ke: so, phep tinh, so... (so dung '.' lam dau thap phan,
+// khi hien thi thi doi thanh ',' va them dau '.' ngan cach nghin)
+var calcT = [];
+var calcDone = false; // vua bam '=' xong
+var calcExprEl = document.getElementById("calcExpr");
+var calcPrevEl = document.getElementById("calcPrev");
+
+function calcFmtNum(raw) {
+  if (raw === "" || raw === "-") return raw;
+  var neg = raw.charAt(0) === "-";
+  var s = neg ? raw.slice(1) : raw;
+  var parts = s.split(".");
+  var out = (neg ? "-" : "") + parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  if (parts.length > 1) out += "," + parts[1];
+  return out;
+}
+function calcExprText() {
+  if (!calcT.length) return "0";
+  var out = "";
+  for (var i = 0; i < calcT.length; i++) {
+    out += (i % 2 === 1) ? calcT[i] : calcFmtNum(calcT[i]);
+  }
+  return out;
+}
+function calcEval(tokens) {
+  var nums = [parseFloat(tokens[0])], ops = [];
+  for (var i = 1; i + 1 < tokens.length; i += 2) {
+    ops.push(tokens[i]);
+    nums.push(parseFloat(tokens[i + 1]));
+  }
+  var n2 = [nums[0]], o2 = [];
+  for (var j = 0; j < ops.length; j++) {
+    if (ops[j] === "×") n2[n2.length - 1] = n2[n2.length - 1] * nums[j + 1];
+    else if (ops[j] === "÷") {
+      if (nums[j + 1] === 0) return NaN;
+      n2[n2.length - 1] = n2[n2.length - 1] / nums[j + 1];
+    } else { o2.push(ops[j]); n2.push(nums[j + 1]); }
+  }
+  var r = n2[0];
+  for (var k = 0; k < o2.length; k++) {
+    r = (o2[k] === "+") ? r + n2[k + 1] : r - n2[k + 1];
+  }
+  return r;
+}
+function calcRound(r) { return Math.round(r * 1e10) / 1e10; }
+function calcResult() {
+  var t = calcT.slice();
+  if (t.length && t.length % 2 === 0) t.pop(); // bo phep tinh du o cuoi
+  if (t.length < 3) return null;
+  var r = calcEval(t);
+  return isNaN(r) ? null : calcRound(r);
+}
+function calcShow() {
+  calcExprEl.textContent = calcExprText();
+  var r = calcDone ? null : calcResult();
+  calcPrevEl.textContent = (r === null) ? "" : calcFmtNum(String(r));
+}
+function calcCur() {
+  if (!calcT.length || calcT.length % 2 === 0) return null;
+  return calcT[calcT.length - 1];
+}
+function calcSetCur(v) { calcT[calcT.length - 1] = v; }
+function calcDigit(d) {
+  if (calcDone) { calcT = []; calcDone = false; }
+  var cur = calcCur();
+  if (cur === null) { calcT.push(d); return; }
+  if (cur.replace(/[^\d]/g, "").length >= 15) return;
+  if (cur === "0") calcSetCur(d);
+  else calcSetCur(cur + d);
+}
+function calcZeros() {
+  if (calcDone) { calcT = []; calcDone = false; }
+  var cur = calcCur();
+  if (cur === null) { calcT.push("0"); return; }
+  if (cur === "0") return;
+  if (cur.replace(/[^\d]/g, "").length > 12) return;
+  calcSetCur(cur + "000");
+}
+function calcDot() {
+  if (calcDone) { calcT = []; calcDone = false; }
+  var cur = calcCur();
+  if (cur === null) { calcT.push("0."); return; }
+  if (cur.indexOf(".") < 0) calcSetCur(cur + ".");
+}
+function calcOp(op) {
+  calcDone = false;
+  if (!calcT.length) calcT.push("0");
+  if (calcCur() === null) calcT[calcT.length - 1] = op; // doi phep tinh vua bam
+  else calcT.push(op);
+}
+function calcPercent() {
+  var cur = calcCur();
+  if (cur === null) return;
+  var v = parseFloat(cur);
+  if (isNaN(v)) return;
+  calcSetCur(String(calcRound(v / 100)));
+  calcDone = false;
+}
+function calcBack() {
+  if (calcDone) { calcDone = false; return; }
+  if (!calcT.length) return;
+  if (calcCur() === null) { calcT.pop(); return; }
+  var cur = calcCur().slice(0, -1);
+  if (cur === "" || cur === "-") calcT.pop();
+  else calcSetCur(cur);
+}
+function calcEquals() {
+  var r = calcResult();
+  if (r === null) return;
+  calcPrevEl.textContent = calcExprText() + " =";
+  calcT = [String(r)];
+  calcDone = true;
+  calcExprEl.textContent = calcFmtNum(String(r));
 }
 function calcKey(k) {
-  if (/^[0-9]$/.test(k)) {
-    if (calc.fresh || calc.cur === "0" || calc.cur === "Lỗi") { calc.cur = k; calc.fresh = false; }
-    else if (calc.cur.replace(/[^\d]/g, "").length < 15) calc.cur += k;
-  } else if (k === ".") {
-    if (calc.fresh) { calc.cur = "0."; calc.fresh = false; }
-    else if (calc.cur.indexOf(".") < 0) calc.cur += ".";
-  } else if (k === "C") {
-    calc = { cur: "0", acc: null, op: null, fresh: true };
-  } else if (k === "⌫") {
-    if (!calc.fresh) {
-      calc.cur = calc.cur.length > 1 ? calc.cur.slice(0, -1) : "0";
-      if (calc.cur === "" || calc.cur === "-") calc.cur = "0";
-    }
-  } else if (k === "%") {
-    calc.cur = String(calcNum() / 100); calc.fresh = true;
-  } else if (k === "=") {
-    calcApply();
-  } else { // phep tinh
-    if (calc.acc !== null && !calc.fresh) calcApply();
-    if (calc.cur !== "Lỗi") { calc.acc = calcNum(); calc.op = k; calc.fresh = true; }
-  }
+  if (/^[0-9]$/.test(k)) calcDigit(k);
+  else if (k === "000") calcZeros();
+  else if (k === ",") calcDot();
+  else if (k === "AC") { calcT = []; calcDone = false; }
+  else if (k === "⌫") calcBack();
+  else if (k === "%") calcPercent();
+  else if (k === "=") { calcEquals(); return; }
+  else calcOp(k);
   calcShow();
 }
 (function buildCalc() {
-  var keys = ["C", "⌫", "%", "÷",
+  var keys = ["AC", "%", "⌫", "÷",
               "7", "8", "9", "×",
               "4", "5", "6", "−",
               "1", "2", "3", "+",
-              "0", ".", "="];
+              "000", "0", ",", "="];
   var grid = document.getElementById("calcGrid");
   keys.forEach(function (k) {
     var b = document.createElement("button");
     b.textContent = k;
-    if ("÷×−+%".indexOf(k) >= 0) b.className = "op";
     if (k === "=") b.className = "eq";
-    if (k === "0") b.style.gridColumn = "span 2";
     b.addEventListener("click", function () { calcKey(k); });
     grid.appendChild(b);
   });
