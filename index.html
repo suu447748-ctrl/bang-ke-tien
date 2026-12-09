@@ -347,6 +347,8 @@ function calcShow() {
   calcExprEl.textContent = calcExprText();
   var r = calcDone ? null : calcResult();
   calcPrevEl.textContent = (r === null) ? "" : calcFmtNum(String(r));
+  calcExprEl.scrollLeft = calcExprEl.scrollWidth;
+  calcPrevEl.scrollLeft = calcPrevEl.scrollWidth;
 }
 function calcCur() {
   if (!calcT.length || calcT.length % 2 === 0) return null;
@@ -404,6 +406,8 @@ function calcEquals() {
   calcT = [String(r)];
   calcDone = true;
   calcExprEl.textContent = calcFmtNum(String(r));
+  calcExprEl.scrollLeft = calcExprEl.scrollWidth;
+  calcPrevEl.scrollLeft = calcPrevEl.scrollWidth;
 }
 function calcKey(k) {
   if (/^[0-9]$/.test(k)) calcDigit(k);
